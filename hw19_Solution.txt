@@ -1,0 +1,178 @@
+Write Atlas queries similar to file containing queries of the CW #19
+
+------------------------------------------------------------------------------------------------
+-- Getting top 5 actors who have appeared in maximum number of movies
+* Actor name
+* All titles of the movies
+
+---
+db.movies.aggregate
+([
+	{
+		$unwind: "$cast"
+	}, 
+	{
+		$group: 
+		{
+			_id: "$cast", 
+			movies: {"$push": "$title"}, 
+			numberOfMovies: {$sum: 1} 
+		} 
+	}, 
+	{
+		$sort: {numberOfMovies: -1} 
+	}, 
+	{
+		$limit: 5
+	}, 
+	{
+		$project: 
+		{
+			_id: 0, 
+			"Actor name": "$_id", 
+			"All titles of the movies": "$movies"
+		} 
+	} 
+])
+
+------------------------------------------------------------------------------------------------
+-- Getting movies with more than 3 languages and tomatoes viewer ratings greater than 
+-- average tomatoes viewer rating over all movies (Consider aggregation stage $setWindowFields
+* Movie title
+* Year 
+* All actors
+* Viewer rating
+
+---
+db.movies.aggregate
+([
+	{ 
+		$match: 
+		{
+			"tomatoes.viewer.rating": {$type: "number"} 
+		} 
+	}, 
+	{
+		$setWindowFields: 
+		{ 
+			output: 
+			{ 
+				avgTomatoRating: {$avg: "$tomatoes.viewer.rating"} 
+			} 
+		} 
+	}, 
+	{ 
+		$match: 
+		{
+			$expr: 
+			{ 
+				$gt: ["$tomatoes.viewer.rating", "$avgTomatoRating"] 
+			} 
+		} 
+	}, 
+	{ 
+		$project: 
+		{ 
+			_id: 0, 
+			"Movie title": "$title", 
+			"Year": "$year", 
+			"All actors": "$cast", 
+			"Viewer rating": "$tomatoes.viewer.rating"
+		} 
+	} 
+])
+
+------------------------------------------------------------------------------------------------
+-- Getting movies in which number of the languages greater than number of the countries
+* Movie title
+* Number of the languages
+* Number of the countries
+
+---
+-- (Because nothing was said about types checking, only simplified check used in this query)
+
+db.movies.aggregate
+([ 
+	{
+		$match: 
+		{
+			"languages.0": 
+			{
+				$type: "string", 
+				$not: {$type: "array"} 
+			}, 
+			"countries.0": 
+			{
+				$type: "string", 
+				$not: {$type: "array"} 
+			}
+		} 
+	}, 
+	{
+		$addFields: 
+		{
+			l_size: {$size: "$languages"}, 
+			c_size: {$size: "$countries"} 
+		} 
+	}, 
+	{
+		$match: 
+		{
+			$expr: {$gt: ["$l_size", "$c_size"] } 
+		} 
+	}, 
+	{
+		$project: 
+		{
+			"Movie title": "$title", 
+			"Number of the languages": "$l_size", 
+			"Number of the countries": "$c_size", 
+			_id: 0
+		} 
+	} 
+])
+
+------------------------------------------------------------------------------------------------
+-- Getting all movies taking top 3 positions by number of the award wins
+* Movie title
+* Year 
+* All actors
+* Number of award wins
+
+--
+db.movies.aggregate
+([
+	{ 
+		$match: 
+		{ 
+			"awards.wins": {$type: "number"} 
+		} 
+	}, 
+	{
+		$setWindowFields: 
+		{
+			sortBy: {"awards.wins": -1}, 
+			output: 
+			{ 
+				positionRank: {$denseRank: {} } 
+			} 
+		} 
+	}, 
+	{
+		$match: 
+		{
+			positionRank: {$lt: 4} 
+		} 
+	}, 
+	{
+		$project: 
+		{
+			_id: 0, 
+			"Movie title": "$title", 
+			"Year": "$year", 
+			"All actors": "$cast", 
+			"Number of award wins": "$awards.wins"
+		} 
+	} 
+])
+
